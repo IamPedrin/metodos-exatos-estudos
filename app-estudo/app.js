@@ -24,11 +24,15 @@
       module: "ALL",
       search: ""
     },
-    currentQuestionId: 1
+    currentQuestionId: 1,
+    sidePanelOpen: false,
+    sidePanelTab: "summary" // summary | pdf | cards
   };
 
   let state = loadState();
   let hintLevel = 0; // 0, 1, 2, 3 per question view
+  let sidePanelSlide = null;
+  let sidePanelModOverride = null;
 
   // Flashcards session state
   let fcState = {
@@ -190,6 +194,7 @@
 
   function switchTab(tabId) {
     state.activeTab = tabId;
+    document.body.classList.toggle("wide-layout", tabId === "practice" && !!state.sidePanelOpen);
     document.querySelectorAll(".nav-tab").forEach((b) => {
       b.classList.toggle("active", b.dataset.tab === tabId);
     });
@@ -497,6 +502,123 @@
   }
 
   // ==================== TAB 3: PRÁTICA & VALIDADOR ====================
+  function resolveQuestionModules(q) {
+    if (q.module !== "MISC") {
+      const exact = window.MODULES.find((m) => m.id === q.module);
+      if (exact) return [exact];
+    }
+    const matched = window.MODULES.filter((m) =>
+      m.slides.some((s) => (q.slides || []).includes(s))
+    );
+    return matched.length > 0 ? matched : [window.MODULES[0]];
+  }
+
+  function renderSideStudyPanel(q) {
+    const mods = resolveQuestionModules(q);
+    const activeMod = mods.find((m) => m.id === sidePanelModOverride) || mods[0];
+    const activeSlide = (q.slides && q.slides.includes(sidePanelSlide))
+      ? sidePanelSlide
+      : (q.slides && q.slides[0]) || activeMod.slides[0];
+
+    const tab = state.sidePanelTab || "summary";
+    const qNorm = window.Validator.normalizeText(`${q.title} ${q.prompt}`);
+    const qSlideNums = (q.slides || []).map((s) => s.replace(".pdf", "").replace("aula", "").replace("_modificada", ""));
+
+    let bodyHtml = "";
+    if (tab === "summary") {
+      const modSwitchHtml = mods.length > 1
+        ? `<div class="row">${mods.map((m) => `<button class="btn-ghost ${m.id === activeMod.id ? "active" : ""}" style="${m.id === activeMod.id ? "border-color:var(--primary);color:var(--text);background:var(--primary-soft)" : ""}" data-side-mod="${m.id}">${escHtml(m.short)}</button>`).join("")}</div>`
+        : "";
+
+      const ideasHtml = activeMod.keyIdeas.map((idea) => {
+        const ideaNorm = window.Validator.normalizeText(`${idea.title} ${idea.body}`);
+        const matchesSlide = qSlideNums.some((num) => num && ideaNorm.includes(`aula ${num}`));
+        const titleWords = window.Validator.normalizeText(q.title).split(/\s+/).filter((w) => w.length >= 4);
+        const matchesTopic = titleWords.some((w) => ideaNorm.includes(w));
+        const hl = matchesSlide || matchesTopic;
+        return `
+          <div class="skill-card ${hl ? "highlighted" : ""}">
+            <div class="between">
+              <h4 style="font-size:0.88rem">📌 ${escHtml(idea.title)}</h4>
+              ${hl ? '<span class="badge badge-primary" style="font-size:0.68rem">Foco desta questão</span>' : ""}
+            </div>
+            <p style="color:var(--text); font-size:0.82rem">${idea.body}</p>
+          </div>
+        `;
+      }).join("");
+
+      bodyHtml = `
+        ${modSwitchHtml}
+        <div class="big-picture" style="padding:10px 12px; font-size:0.85rem">
+          <strong>💡 ${escHtml(activeMod.short)} — Em 60s:</strong> ${escHtml(activeMod.bigPicture)}
+        </div>
+        <div class="diagram-box" style="padding:8px">${window.ModuleDiagrams[activeMod.svgType] || ""}</div>
+        ${ideasHtml}
+        <div style="overflow-x:auto">
+          <table class="data-table">
+            <thead><tr>${activeMod.table.headers.map((h) => `<th>${escHtml(h)}</th>`).join("")}</tr></thead>
+            <tbody>${activeMod.table.rows.map((r) => `<tr>${r.map((c) => `<td>${escHtml(c)}</td>`).join("")}</tr>`).join("")}</tbody>
+          </table>
+        </div>
+        <div class="trap-box" style="padding:10px 12px">
+          <h4 style="font-size:0.85rem">⚠️ Pegadinhas deste módulo</h4>
+          <ul style="font-size:0.8rem">${activeMod.traps.map((t) => `<li>${escHtml(t)}</li>`).join("")}</ul>
+        </div>
+      `;
+    } else if (tab === "pdf") {
+      const slideList = (q.slides && q.slides.length > 0) ? q.slides : activeMod.slides;
+      const pills = slideList.map((s) => {
+        const label = s.replace(".pdf", "").replace("aula", "Aula ").replace("_modificada", "");
+        const active = s === activeSlide;
+        return `<button class="btn-ghost" style="${active ? "background:var(--primary);color:#fff;border-color:var(--primary)" : ""}" data-side-slide="${escHtml(s)}">📄 ${escHtml(label)}</button>`;
+      }).join("");
+      bodyHtml = `
+        <div class="between">
+          <div class="row">${pills}</div>
+          <a class="slide-link" href="/slides/${encodeURIComponent(activeSlide)}" target="_blank" rel="noopener">↗ Tela cheia</a>
+        </div>
+        <iframe class="pdf-frame" src="/slides/${encodeURIComponent(activeSlide)}#view=FitH" title="Slide ${escHtml(activeSlide)}"></iframe>
+      `;
+    } else {
+      const modIds = mods.map((m) => m.id);
+      const relatedCards = window.FLASHCARDS.filter((fc) =>
+        (q.slides || []).includes(fc.slide) || modIds.includes(fc.module)
+      );
+      // Sort cards whose exact slide matches Q first
+      relatedCards.sort((a, b) => {
+        const aExact = (q.slides || []).includes(a.slide) ? 0 : 1;
+        const bExact = (q.slides || []).includes(b.slide) ? 0 : 1;
+        return aExact - bExact;
+      });
+      bodyHtml = `
+        <p style="margin:0; font-size:0.8rem; color:var(--text-muted)">Clique na pergunta para conferir a resposta rápida (${relatedCards.length} cartões ligados a este tema):</p>
+        ${relatedCards.map((fc) => `
+          <details class="mini-fc">
+            <summary>${fc.trap ? "⚠️ " : ""}${escHtml(fc.q)}</summary>
+            <p>${escHtml(fc.a)}</p>
+          </details>
+        `).join("")}
+      `;
+    }
+
+    return `
+      <aside class="study-side-panel" aria-label="Conteúdo de Apoio Lado a Lado">
+        <div class="study-side-header">
+          <div class="between">
+            <strong style="font-size:0.88rem">📚 Apoio p/ Q${q.id}: ${escHtml(activeMod.short)}</strong>
+            <button class="btn-icon" id="btnCloseSidePanel" title="Fechar painel">✕</button>
+          </div>
+          <div class="study-side-tabs">
+            <button class="study-side-tab ${tab === "summary" ? "active" : ""}" data-side-tab="summary">🧠 Resumo</button>
+            <button class="study-side-tab ${tab === "pdf" ? "active" : ""}" data-side-tab="pdf">📄 Slide PDF</button>
+            <button class="study-side-tab ${tab === "cards" ? "active" : ""}" data-side-tab="cards">⚡ Mini-Cards</button>
+          </div>
+        </div>
+        <div class="study-side-body">${bodyHtml}</div>
+      </aside>
+    `;
+  }
+
   function getFilteredQuestions() {
     const f = state.practiceFilter;
     const searchNorm = window.Validator.normalizeText(f.search);
@@ -522,7 +644,11 @@
     if (filtered.length > 0 && currentQ.id !== state.currentQuestionId) {
       state.currentQuestionId = currentQ.id;
       hintLevel = 0;
+      sidePanelSlide = null;
+      sidePanelModOverride = null;
     }
+    const showSide = !!state.sidePanelOpen && filtered.length > 0;
+    document.body.classList.toggle("wide-layout", state.activeTab === "practice" && showSide);
 
     const qGridHtml = filtered.map((q) => {
       const ans = state.answers[q.id];
@@ -576,13 +702,17 @@
         </select>
 
         <input class="text-input" id="filterSearch" type="search" placeholder="Buscar por número, conceito ou aula (ex: Gomory, Bland, KKT)..." value="${escHtml(state.practiceFilter.search)}" />
+
+        <button class="btn-side-toggle ${showSide ? "active" : ""}" id="btnToggleSideTop" title="Abrir/Fechar conteúdo de apoio lado a lado">
+          ${showSide ? "✕ Fechar Conteúdo" : "📖 Conteúdo ao Lado"}
+        </button>
       </div>
 
-      <div class="practice-layout">
+      <div class="practice-layout ${showSide ? "with-study-panel" : ""}">
         <aside class="q-sidebar">
           <div class="between">
             <strong style="font-size:0.88rem">Questões (${filtered.length})</strong>
-            <span style="font-size:0.74rem; color:var(--text-muted)">⭐ = Rota Crítica</span>
+            <span style="font-size:0.74rem; color:var(--text-muted)">⭐ = Crítica</span>
           </div>
           <div class="q-grid">${qGridHtml || '<span style="grid-column:1/-1;font-size:0.82rem;color:var(--text-muted)">Vazio</span>'}</div>
         </aside>
@@ -598,7 +728,13 @@
                   ${currentQ.critical ? '<span class="badge badge-warn">⭐ Rota Crítica</span>' : ""}
                 </div>
                 <div class="row">
-                  ${slideBadgeHtml(currentQ.slides)}
+                  ${(currentQ.slides || []).map((s) => {
+                    const label = s.replace(".pdf", "").replace("aula", "Aula ").replace("_modificada", "");
+                    return `<button class="slide-link" style="cursor:pointer" data-open-slide-side="${escHtml(s)}" title="Abrir ${escHtml(label)} ao lado">📄 ${escHtml(label)}</button>`;
+                  }).join(" ")}
+                  <button class="btn-side-toggle ${showSide ? "active" : ""}" id="btnToggleSideCard">
+                    ${showSide ? "✕ Ocultar Apoio" : "📚 Ver Conteúdo ao Lado"}
+                  </button>
                 </div>
               </div>
 
@@ -620,6 +756,7 @@
             </div>
           `}
         </div>
+        ${showSide ? renderSideStudyPanel(currentQ) : ""}
       </div>
     `;
 
@@ -652,7 +789,51 @@
       btn.addEventListener("click", () => {
         state.currentQuestionId = Number(btn.dataset.selectQ);
         hintLevel = 0;
+        sidePanelSlide = null;
+        sidePanelModOverride = null;
         saveState();
+        renderPracticeTab();
+      });
+    });
+
+    const toggleSide = () => {
+      state.sidePanelOpen = !state.sidePanelOpen;
+      saveState();
+      renderPracticeTab();
+    };
+    const btnSideTop = el.querySelector("#btnToggleSideTop");
+    const btnSideCard = el.querySelector("#btnToggleSideCard");
+    const btnSideClose = el.querySelector("#btnCloseSidePanel");
+    if (btnSideTop) btnSideTop.addEventListener("click", toggleSide);
+    if (btnSideCard) btnSideCard.addEventListener("click", toggleSide);
+    if (btnSideClose) btnSideClose.addEventListener("click", toggleSide);
+
+    el.querySelectorAll("[data-open-slide-side]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        sidePanelSlide = btn.dataset.openSlideSide;
+        state.sidePanelOpen = true;
+        state.sidePanelTab = "pdf";
+        saveState();
+        renderPracticeTab();
+      });
+    });
+
+    el.querySelectorAll("[data-side-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.sidePanelTab = btn.dataset.sideTab;
+        saveState();
+        renderPracticeTab();
+      });
+    });
+    el.querySelectorAll("[data-side-slide]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        sidePanelSlide = btn.dataset.sideSlide;
+        renderPracticeTab();
+      });
+    });
+    el.querySelectorAll("[data-side-mod]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        sidePanelModOverride = btn.dataset.sideMod;
         renderPracticeTab();
       });
     });
@@ -661,8 +842,8 @@
 
     const btnPrev = el.querySelector("#btnPrevQ");
     const btnNext = el.querySelector("#btnNextQ");
-    if (btnPrev && prevQ) btnPrev.addEventListener("click", () => { state.currentQuestionId = prevQ.id; hintLevel = 0; saveState(); renderPracticeTab(); });
-    if (btnNext && nextQ) btnNext.addEventListener("click", () => { state.currentQuestionId = nextQ.id; hintLevel = 0; saveState(); renderPracticeTab(); });
+    if (btnPrev && prevQ) btnPrev.addEventListener("click", () => { state.currentQuestionId = prevQ.id; hintLevel = 0; sidePanelSlide = null; sidePanelModOverride = null; saveState(); renderPracticeTab(); });
+    if (btnNext && nextQ) btnNext.addEventListener("click", () => { state.currentQuestionId = nextQ.id; hintLevel = 0; sidePanelSlide = null; sidePanelModOverride = null; saveState(); renderPracticeTab(); });
 
     el.querySelector("#btnToggleError").addEventListener("click", () => {
       if (inErrors) {
