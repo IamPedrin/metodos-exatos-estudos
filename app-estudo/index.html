@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Métodos Exatos (XMAC02) — Estudo Acelerado 24h</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-logo">Σ</span>
+        <div>
+          <h1>Métodos Exatos <span class="tag-code">XMAC02</span></h1>
+          <p class="brand-sub">Sistema de Estudo Científico • 20 Slides + 77 Questões Validadas</p>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="pomodoro-widget" title="Temporizador de Sprint (Pomodoro)">
+          <span class="pomo-dot" id="pomoDot"></span>
+          <span class="pomo-time" id="pomoTime">25:00</span>
+          <button class="btn-icon" id="pomoToggle" title="Iniciar/Pausar">▶</button>
+          <button class="btn-icon" id="pomoMode" title="Alternar 25m / 15m / 5m pausa">25m</button>
+          <button class="btn-icon" id="pomoReset" title="Reiniciar">↺</button>
+        </div>
+
+        <a class="btn-ghost" href="/lista_suprema.pdf" target="_blank" rel="noopener">📄 Lista PDF</a>
+        <button class="btn-ghost" id="themeToggle" title="Alternar tema claro/escuro">☀️ Tema</button>
+      </div>
+    </div>
+
+    <nav class="main-nav" role="tablist">
+      <button class="nav-tab active" data-tab="plan">🎯 Plano 24h &amp; Método</button>
+      <button class="nav-tab" data-tab="summaries">🧠 Mapas &amp; Resumos</button>
+      <button class="nav-tab" data-tab="practice">✅ Prática &amp; Validador <span class="badge" id="navPracticeBadge">0/77</span></button>
+      <button class="nav-tab" data-tab="flashcards">⚡ Flashcards Leitner <span class="badge" id="navFlashBadge">0/40</span></button>
+      <button class="nav-tab" data-tab="exam">🎲 Simulado Intercalado</button>
+      <button class="nav-tab" data-tab="errors">🚨 Caderno de Erros <span class="badge badge-danger" id="navErrorBadge">0</span></button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: PLANO 24H & MÉTODO -->
+    <section id="tab-plan" class="tab-panel active"></section>
+
+    <!-- TAB 2: MAPAS & RESUMOS RELÂMPAGO -->
+    <section id="tab-summaries" class="tab-panel"></section>
+
+    <!-- TAB 3: PRÁTICA & VALIDADOR (77 QUESTÕES) -->
+    <section id="tab-practice" class="tab-panel"></section>
+
+    <!-- TAB 4: FLASHCARDS LEITNER -->
+    <section id="tab-flashcards" class="tab-panel"></section>
+
+    <!-- TAB 5: SIMULADO INTERCALADO -->
+    <section id="tab-exam" class="tab-panel"></section>
+
+    <!-- TAB 6: CADERNO DE ERROS -->
+    <section id="tab-errors" class="tab-panel"></section>
+  </main>
+
+  <div id="toast" class="toast" aria-live="polite"></div>
+
+  <script src="data/modules.js"></script>
+  <script src="data/questions_1_26.js"></script>
+  <script src="data/questions_27_51.js"></script>
+  <script src="data/questions_52_77.js"></script>
+  <script src="data/flashcards.js"></script>
+  <script src="validator.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
